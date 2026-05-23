@@ -1,0 +1,1278 @@
+<!doctype html>
+<html lang="es" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+* { font-family: 'DM Sans', sans-serif; }
+.barcode-bar { display: inline-block; height: 50px; }
+.toast-msg {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  padding: 12px 24px; border-radius: 10px; z-index: 9999;
+  animation: toastIn 0.3s ease, toastOut 0.3s ease 2.7s forwards;
+  font-weight: 500; box-shadow: 0 8px 30px rgba(0,0,0,0.15);
+}
+@keyframes toastIn { from { opacity:0; transform: translateX(-50%) translateY(20px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
+@keyframes toastOut { from { opacity:1; } to { opacity:0; } }
+.tab-active { border-bottom: 3px solid; font-weight: 600; }
+.card-hover { transition: all 0.2s ease; }
+.card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(0,0,0,0.1); }
+.fade-in { animation: fadeIn 0.3s ease; }
+@keyframes fadeIn { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform: translateY(0); } }
+.modal-bg { background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+.status-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+.status-en-transito { background: #dbeafe; color: #0c4a6e; }
+.status-recibido { background: #dcfce7; color: #166534; }
+.status-pendiente { background: #fef3c7; color: #92400e; }
+@media print {
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+}
+  </style>
+  <script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        bg: 'var(--bg)',
+        surface: 'var(--surface)',
+        txt: 'var(--txt)',
+        primary: 'var(--primary)',
+        secondary: 'var(--secondary)',
+      }
+    }
+  }
+}
+  </script>
+  <style>body { box-sizing: border-box; }</style>
+ </head>
+ <body class="h-full overflow-auto" style="background: var(--bg); color: var(--txt);">
+  <div id="app" class="h-full w-full flex flex-col">
+   <!-- Header -->
+   <header class="no-print px-4 sm:px-6 py-4 flex items-center justify-between" style="background: var(--primary);">
+    <div>
+     <h1 id="main-title" class="text-xl sm:text-2xl font-bold text-white">Gestión de Expedientes</h1>
+     <p id="org-name" class="text-sm text-white/70">Hospital Central</p>
+    </div>
+    <div class="flex items-center gap-2">
+     <button onclick="openConfigManager()" class="p-2 rounded-lg bg-white/15 hover:bg-white/25 text-white transition" title="Configuración"> <i data-lucide="settings" style="width:20px;height:20px;"></i> </button>
+    </div>
+   </header><!-- Tabs -->
+   <nav class="no-print flex border-b px-4 sm:px-6 gap-4 overflow-x-auto" style="background: var(--surface); border-color: rgba(0,0,0,0.08);">
+    <button onclick="switchTab('nuevo')" id="tab-nuevo" class="py-3 px-2 text-sm tab-active whitespace-nowrap" style="border-color: var(--primary); color: var(--primary);"> <i data-lucide="plus-circle" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:4px;"></i> Nuevo </button> <button onclick="switchTab('lector')" id="tab-lector" class="py-3 px-2 text-sm opacity-60 hover:opacity-100 transition whitespace-nowrap"> <i data-lucide="scan" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:4px;"></i> Lector Pistola </button> <button onclick="switchTab('recibir')" id="tab-recibir" class="py-3 px-2 text-sm opacity-60 hover:opacity-100 transition whitespace-nowrap"> <i data-lucide="check-circle" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:4px;"></i> Recibir </button> <button onclick="switchTab('registro')" id="tab-registro" class="py-3 px-2 text-sm opacity-60 hover:opacity-100 transition whitespace-nowrap"> <i data-lucide="list" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:4px;"></i> Registro </button> <button onclick="switchTab('barcode')" id="tab-barcode" class="py-3 px-2 text-sm opacity-60 hover:opacity-100 transition whitespace-nowrap"> <i data-lucide="scan-line" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:4px;"></i> Código de Barras </button>
+   </nav><!-- Content -->
+   <main class="flex-1 overflow-auto p-4 sm:p-6">
+    <!-- Tab: Nuevo Expediente -->
+    <div id="panel-nuevo" class="fade-in max-w-2xl mx-auto">
+     <div class="rounded-xl p-5 sm:p-6 shadow-sm" style="background: var(--surface);">
+      <h2 class="text-lg font-bold mb-4">Registrar Nuevo Expediente</h2>
+      <form id="form-expediente" onsubmit="return false;" class="space-y-4">
+       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+         <label for="inp-nombre" class="block text-sm font-medium mb-1">Nombre Completo</label> <input id="inp-nombre" type="text" required class="w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none focus:ring-2" style="border-color: rgba(0,0,0,0.15); background: var(--bg);" placeholder="Juan Pérez">
+        </div>
+        <div>
+         <label for="inp-cedula" class="block text-sm font-medium mb-1">Cédula</label> <input id="inp-cedula" type="text" required class="w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none focus:ring-2" style="border-color: rgba(0,0,0,0.15); background: var(--bg);" placeholder="001-0000000-0">
+        </div>
+       </div>
+       <div class="grid grid-cols-1 gap-4">
+        <div>
+         <label class="block text-sm font-medium mb-1">Área de Registro</label>
+         <p class="text-sm text-slate-600">Los expedientes se registran sin destino fijo. Se selecciona el área de envío cuando se realiza el envío.</p>
+        </div>
+       </div>
+       <div>
+        <label for="inp-desc" class="block text-sm font-medium mb-1">Descripción</label> <textarea id="inp-desc" rows="2" class="w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none focus:ring-2" style="border-color: rgba(0,0,0,0.15); background: var(--bg);" placeholder="Detalles del expediente..."></textarea>
+       </div><button type="button" onclick="submitExpediente()" id="btn-submit" class="w-full py-3 rounded-lg text-white font-semibold text-sm transition hover:opacity-90" style="background: var(--primary);"> Registrar Expediente </button>
+      </form>
+     </div>
+    </div><!-- Tab: Lector Pistola (Enviar) -->
+    <div id="panel-lector" class="fade-in max-w-2xl mx-auto hidden">
+     <div class="rounded-xl p-5 sm:p-6 shadow-sm" style="background: var(--surface);">
+      <h2 class="text-lg font-bold mb-2">📤 Enviar Expediente</h2>
+      <p class="text-sm opacity-70 mb-4">Escanea el código y selecciona área de destino</p>
+      <div class="space-y-4">
+       <div>
+        <label for="barcode-input-send" class="block text-sm font-medium mb-1">Código Escaneado</label> <input id="barcode-input-send" type="text" class="w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none focus:ring-2" style="border-color: rgba(0,0,0,0.15); background: var(--bg); font-size: 14px;" placeholder="Escanea aquí..." autofocus>
+       </div>
+       <div id="send-info" class="p-3 rounded-lg hidden" style="background: var(--bg);">
+        <p id="send-nombre" class="font-semibold text-sm"></p>
+        <p id="send-cedula" class="text-xs opacity-70"></p>
+        <p id="send-doctor" class="text-xs opacity-70"></p>
+        <p id="send-sala" class="text-xs opacity-70"></p>
+        <p id="send-origen" class="text-xs opacity-70"></p>
+       </div>
+       <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <select id="send-doctor" class="flex-1 rounded-lg border px-3 py-2.5 text-sm" style="border-color: rgba(0,0,0,0.15); background: var(--bg);"><option value="">Doctor...</option></select>
+        <select id="send-area-destino" class="flex-1 rounded-lg border px-3 py-2.5 text-sm" style="border-color: rgba(0,0,0,0.15); background: var(--bg);"></select>
+        <button type="button" onclick="promptAddDoctor()" class="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition">+ Doctor</button>
+        <button type="button" onclick="confirmSend()" id="btn-send" class="px-4 py-2.5 rounded-lg text-white text-sm font-medium" style="background: var(--primary);">📤 Enviar</button>
+       </div>
+      </div>
+      <div id="scan-history-send" class="mt-6 max-h-96 overflow-auto"></div>
+     </div>
+    </div><!-- Tab: Recibir Expediente -->
+    <div id="panel-recibir" class="fade-in max-w-2xl mx-auto hidden">
+     <div class="rounded-xl p-5 sm:p-6 shadow-sm" style="background: var(--surface);">
+      <h2 class="text-lg font-bold mb-2">📥 Recibir Expediente en Admisión</h2>
+      <p class="text-sm opacity-70 mb-4">Escanea el código para confirmar recepción</p>
+      <div class="space-y-4">
+       <div>
+        <label for="barcode-input-receive" class="block text-sm font-medium mb-1">Código Escaneado</label> <input id="barcode-input-receive" type="text" class="w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none focus:ring-2" style="border-color: rgba(0,0,0,0.15); background: var(--bg); font-size: 14px;" placeholder="Escanea aquí..." autofocus>
+       </div>
+       <div id="receive-info" class="p-3 rounded-lg hidden" style="background: var(--bg);">
+        <p id="receive-nombre" class="font-semibold text-sm"></p>
+        <p id="receive-cedula" class="text-xs opacity-70"></p>
+        <p id="receive-destino" class="text-xs opacity-70"></p>
+       </div><button type="button" onclick="confirmReceive()" id="btn-receive" class="w-full py-3 rounded-lg text-white font-semibold text-sm transition hover:opacity-90" style="background: var(--primary);">✓ Confirmar Recepción</button>
+      </div>
+      <div id="scan-history-receive" class="mt-6 max-h-96 overflow-auto"></div>
+     </div>
+    </div><!-- Tab: Registro -->
+    <div id="panel-registro" class="fade-in max-w-4xl mx-auto hidden">
+     <div class="flex flex-col sm:flex-row gap-3 mb-4">
+      <div class="flex-1 relative">
+       <i data-lucide="search" style="width:16px;height:16px;position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:0.4;"></i> <input id="search-input" type="text" placeholder="Buscar por nombre o cédula..." oninput="filterRecords()" class="w-full rounded-lg border pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2" style="border-color: rgba(0,0,0,0.15); background: var(--surface);">
+      </div><select id="filter-area" onchange="filterRecords()" class="rounded-lg border px-3 py-2.5 text-sm" style="border-color: rgba(0,0,0,0.15); background: var(--surface);"> <option value="">Todas las áreas</option> </select> <select id="filter-estado" onchange="filterRecords()" class="rounded-lg border px-3 py-2.5 text-sm" style="border-color: rgba(0,0,0,0.15); background: var(--surface);"> <option value="">Todos los estados</option> <option value="en_transito">En tránsito</option> <option value="recibido">Recibido</option> </select>
+      <button type="button" onclick="importCitasRecords()" class="rounded-lg border border-gray-200 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 transition">Importar citas</button>
+      <button type="button" onclick="openReportModal()" class="rounded-lg px-3 py-2 text-xs text-white" style="background: var(--primary);">📋 Reporte</button>
+     </div>
+     <div id="records-list" class="space-y-3"></div>
+     <div id="empty-state" class="text-center py-16 opacity-50 hidden">
+      <i data-lucide="inbox" style="width:48px;height:48px;margin:0 auto 12px;"></i>
+      <p class="font-medium">No hay expedientes registrados</p>
+     </div>
+    </div><!-- Tab: Código de Barras -->
+    <div id="panel-barcode" class="fade-in max-w-2xl mx-auto hidden">
+     <div class="rounded-xl p-5 sm:p-6 shadow-sm" style="background: var(--surface);">
+      <h2 class="text-lg font-bold mb-4">Generar Código de Barras</h2>
+      <div class="space-y-4">
+       <div>
+        <label for="bc-cedula" class="block text-sm font-medium mb-1">Cédula del Paciente</label> <input id="bc-cedula" type="text" class="w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none focus:ring-2" style="border-color: rgba(0,0,0,0.15); background: var(--bg);" placeholder="001-0000000-0">
+       </div><button type="button" onclick="generateBarcode()" class="w-full py-3 rounded-lg text-white font-semibold text-sm transition hover:opacity-90" style="background: var(--primary);"> Generar Código </button>
+      </div>
+      <div id="barcode-result" class="mt-6 hidden">
+       <div id="barcode-card" class="border rounded-xl p-6 text-center" style="border-color: rgba(0,0,0,0.1); background: #fff;">
+        <div id="barcode-svg" class="mb-2 flex justify-center"></div>
+        <p id="bc-number" class="font-mono text-lg font-bold tracking-widest mb-1"></p>
+        <p id="bc-name" class="text-sm font-medium"></p>
+        <p id="bc-ced-display" class="text-xs opacity-60"></p>
+       </div><button onclick="printBarcode()" class="mt-3 w-full py-2.5 rounded-lg border text-sm font-medium transition hover:opacity-80" style="border-color: var(--primary); color: var(--primary);"> <i data-lucide="printer" style="width:14px;height:14px;display:inline;vertical-align:middle;margin-right:4px;"></i> Imprimir </button>
+      </div>
+     </div>
+    </div>
+   </main>
+  </div><!-- Configuration Modal (Areas & Doctors) -->
+  <div id="modal-config" class="fixed inset-0 z-50 hidden modal-bg flex items-center justify-center p-4">
+   <div class="rounded-xl shadow-2xl w-full max-w-xl max-h-[80%] flex flex-col" style="background: var(--surface);">
+    <div class="flex items-center justify-between p-5 border-b" style="border-color: rgba(0,0,0,0.1);">
+     <h3 class="font-bold text-lg">Configuración: Áreas y Doctores</h3>
+     <button onclick="closeConfigManager()" class="p-1 rounded-lg hover:bg-black/5 transition"><i data-lucide="x" style="width:20px;height:20px;"></i></button>
+    </div>
+    <div class="flex border-b" style="border-color: rgba(0,0,0,0.08);">
+     <button onclick="switchConfigTab('areas')" id="cfg-tab-areas" class="flex-1 py-3 text-sm font-medium transition" style="border-bottom: 3px solid var(--primary); color: var(--primary);">Áreas</button>
+     <button onclick="switchConfigTab('doctors')" id="cfg-tab-doctors" class="flex-1 py-3 text-sm font-medium transition opacity-50 hover:opacity-70">Doctores</button>
+    </div>
+    <div class="flex-1 overflow-auto">
+     <div id="cfg-panel-areas" class="p-5 space-y-3">
+      <div class="flex gap-2">
+       <input id="new-area-input" type="text" placeholder="Nueva área..." class="flex-1 rounded-lg border px-3 py-2.5 text-sm" style="border-color: rgba(0,0,0,0.15); background: var(--bg);">
+       <button onclick="addArea()" class="px-4 py-2.5 rounded-lg text-white text-sm font-medium" style="background: var(--primary);">Agregar</button>
+      </div>
+      <div id="areas-list" class="space-y-2"></div>
+     </div>
+     <div id="cfg-panel-doctors" class="p-5 space-y-3 hidden">
+      <div class="flex gap-2">
+       <input id="new-doctor-input" type="text" placeholder="Nuevo doctor..." class="flex-1 rounded-lg border px-3 py-2.5 text-sm" style="border-color: rgba(0,0,0,0.15); background: var(--bg);">
+       <button onclick="addDoctor()" class="px-4 py-2.5 rounded-lg text-white text-sm font-medium" style="background: var(--primary);">Agregar</button>
+      </div>
+      <div id="doctors-list" class="space-y-2"></div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <!-- Report Modal -->
+  <div id="modal-report" class="fixed inset-0 z-50 hidden modal-bg flex items-center justify-center p-4">
+   <div class="rounded-xl shadow-2xl w-full max-w-sm" style="background: var(--surface);">
+    <div class="flex items-center justify-between p-5 border-b" style="border-color: rgba(0,0,0,0.1);">
+     <h3 class="font-bold text-lg">Generar Reporte</h3>
+     <button onclick="closeReportModal()" class="p-1 rounded-lg hover:bg-black/5 transition"><i data-lucide="x" style="width:20px;height:20px;"></i></button>
+    </div>
+    <div class="p-5 space-y-4">
+     <div>
+      <label class="block text-sm font-medium mb-1">Agrupar por:</label>
+      <div class="flex gap-2">
+       <label class="flex items-center text-sm"><input type="radio" name="report-group" value="doctor" checked> Doctor</label>
+       <label class="flex items-center text-sm"><input type="radio" name="report-group" value="sala"> Sala</label>
+       <label class="flex items-center text-sm"><input type="radio" name="report-group" value="plano"> Simple</label>
+      </div>
+     </div>
+     <div class="grid grid-cols-2 gap-3">
+      <div>
+       <label class="block text-sm font-medium mb-1">Desde</label>
+       <input id="report-date-from" type="date" class="w-full rounded-lg border px-3 py-2 text-sm" style="border-color: rgba(0,0,0,0.15); background: var(--bg);">
+      </div>
+      <div>
+       <label class="block text-sm font-medium mb-1">Hasta</label>
+       <input id="report-date-to" type="date" class="w-full rounded-lg border px-3 py-2 text-sm" style="border-color: rgba(0,0,0,0.15); background: var(--bg);">
+      </div>
+     </div>
+     <div class="flex gap-2">
+      <button onclick="closeReportModal()" class="flex-1 py-2.5 rounded-lg border text-sm font-medium" style="border-color: rgba(0,0,0,0.15);">Cancelar</button>
+      <button onclick="executeReport()" class="flex-1 py-2.5 rounded-lg text-white text-sm font-medium" style="background: var(--primary);">Generar</button>
+     </div>
+    </div>
+   </div>
+  </div><!-- Delete Confirmation Modal -->
+  <div id="modal-delete" class="fixed inset-0 z-50 hidden modal-bg flex items-center justify-center p-4">
+   <div class="rounded-xl shadow-2xl w-full max-w-sm p-6" style="background: var(--surface);">
+    <h3 class="font-bold text-lg mb-2">¿Eliminar expediente?</h3>
+    <p class="text-sm opacity-70 mb-5">Esta acción no se puede deshacer.</p>
+    <div class="flex gap-3">
+     <button onclick="closeDeleteModal()" class="flex-1 py-2.5 rounded-lg border text-sm font-medium" style="border-color: rgba(0,0,0,0.15);">Cancelar</button> <button onclick="confirmDelete()" id="btn-confirm-delete" class="flex-1 py-2.5 rounded-lg text-white text-sm font-medium bg-red-500 hover:bg-red-600 transition">Eliminar</button>
+    </div>
+   </div>
+  </div>
+  <script>
+// State
+let allRecords = [];
+const LOCAL_RECORDS_KEY = 'archivo_records_data';
+let areas = ['Ginecología', 'Cirugía', 'Emergencia', 'Pediatría', 'Cardiología', 'Admisión', 'Medicina Interna'];
+let deleteTarget = null;
+let currentScanRecord = null;
+let currentReceiveRecord = null;
+let sendHistory = [];
+let receiveHistory = [];
+let doctors = [];
+
+const dataHandler = {
+  onDataChanged(data) {
+    allRecords = Array.isArray(data) ? data : [];
+    renderRecords();
+    renderSendHistory();
+    renderReceiveHistory();
+  }
+};
+
+const fallbackDataSdk = {
+  init: async () => {
+    try {
+      const raw = localStorage.getItem(LOCAL_RECORDS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      allRecords = Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      allRecords = [];
+    }
+    dataHandler.onDataChanged(allRecords);
+    return { isOk: true };
+  },
+  create: async (record) => {
+    record.__backendId = record.__backendId || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    allRecords.push(record);
+    localStorage.setItem(LOCAL_RECORDS_KEY, JSON.stringify(allRecords));
+    dataHandler.onDataChanged(allRecords);
+    return { isOk: true };
+  },
+  update: async (record) => {
+    const index = allRecords.findIndex(r => r.__backendId === record.__backendId);
+    if (index === -1) return { isOk: false };
+    allRecords[index] = record;
+    localStorage.setItem(LOCAL_RECORDS_KEY, JSON.stringify(allRecords));
+    dataHandler.onDataChanged(allRecords);
+    return { isOk: true };
+  },
+  delete: async (record) => {
+    allRecords = allRecords.filter(r => r.__backendId !== record.__backendId);
+    localStorage.setItem(LOCAL_RECORDS_KEY, JSON.stringify(allRecords));
+    dataHandler.onDataChanged(allRecords);
+    return { isOk: true };
+  }
+};
+
+const CITAS_BACKUP_KEY = 'citas_app_backup_data';
+
+function getCitasBackupRecords() {
+  try {
+    const raw = localStorage.getItem(CITAS_BACKUP_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(record => record.record_type === 'appointment');
+  } catch (e) {
+    return [];
+  }
+}
+
+function mapCitaToArchivoRecord(cita) {
+  const cedula = cita.patient_id_number || cita.cedula || cita.identidad || '';
+  const nombre = cita.patient_name || cita.nombre || cita.doctor || 'Paciente sin nombre';
+  const doctor = cita.appointment_doctor_name || cita.doctor || 'Doctor sin asignar';
+  const fecha = cita.appointment_date || cita.fecha || new Date().toISOString();
+  const origin = cita.patient_department || cita.patient_neighborhood || 'Admisión';
+  const sala = cita.appointment_via || 'Sala de Citas';
+
+  return {
+    nombre,
+    cedula,
+    doctor,
+    sala,
+    area_origen: origin,
+    area_destino: 'Pendiente',
+    descripcion: `Paciente importado desde Citas (${doctor})`,
+    fecha,
+    estado: 'pendiente',
+    barcode_number: generateBarcodeNumber(cedula || String(Date.now())),
+    historial_movimientos: ''
+  };
+}
+
+async function importCitasRecords() {
+  const citas = getCitasBackupRecords();
+  if (citas.length === 0) return;
+
+  let imported = 0;
+  for (const cita of citas) {
+    if (!cita.cedula) continue;
+    if (allRecords.some(r => r.cedula === cita.cedula)) continue;
+
+    const record = mapCitaToArchivoRecord(cita);
+    const result = await window.dataSdk.create(record);
+    if (result.isOk) imported++;
+  }
+
+  if (imported > 0) {
+    showToast(`Importados ${imported} pacientes desde Citas`, 'success');
+  }
+}
+
+async function ensureArchivoRecordFromCitas(code) {
+  if (!code) return false;
+  const citas = getCitasBackupRecords();
+  if (citas.length === 0) return false;
+
+  const match = citas.find(c => c.patient_id_number === code || c.cedula === code || c.patient_name === code || String(c.id) === code);
+  if (!match) return false;
+
+  const cedula = match.patient_id_number || match.cedula || '';
+  if (!cedula) return false;
+  if (allRecords.some(r => r.cedula === cedula)) return true;
+
+  const record = mapCitaToArchivoRecord(match);
+  const result = await window.dataSdk.create(record);
+  return result.isOk;
+}
+
+async function initApp() {
+  if (!window.dataSdk) {
+    window.dataSdk = fallbackDataSdk;
+    showToast('SDK no disponible. Usando almacenamiento local', 'success');
+  }
+  if (window.dataSdk && typeof window.dataSdk.init === 'function') {
+    const res = await window.dataSdk.init();
+    if (!res.isOk) console.error('SDK init failed');
+  } else {
+    dataHandler.onDataChanged(allRecords);
+  }
+
+  await importCitasRecords();
+  if (allRecords.length === 0) {
+    await loadSampleRecords();
+  }
+}
+
+// Usuarios de muestra
+const sampleUsers = [
+  { nombre: 'María González', cedula: '001-0123456-7' },
+  { nombre: 'Juan Rodríguez', cedula: '002-0234567-8' },
+  { nombre: 'Ana Martínez', cedula: '003-0345678-9' },
+  { nombre: 'Carlos López', cedula: '004-0456789-0' },
+  { nombre: 'Rosa Fernández', cedula: '005-0567890-1' },
+  { nombre: 'Pedro Díaz', cedula: '006-0678901-2' },
+  { nombre: 'Laura Sánchez', cedula: '007-0789012-3' },
+  { nombre: 'Miguel Ruiz', cedula: '008-0890123-4' },
+];
+
+const defaultConfig = {
+  background_color: '#f0f4f8',
+  surface_color: '#ffffff',
+  text_color: '#1a2332',
+  primary_color: '#0d6e6e',
+  secondary_color: '#64748b',
+  font_family: 'DM Sans',
+  font_size: 16,
+  app_title: 'Gestión de Expedientes',
+  organization_name: 'Hospital Central'
+};
+
+function applyColors(config) {
+  const r = document.documentElement;
+  r.style.setProperty('--bg', config.background_color || defaultConfig.background_color);
+  r.style.setProperty('--surface', config.surface_color || defaultConfig.surface_color);
+  r.style.setProperty('--txt', config.text_color || defaultConfig.text_color);
+  r.style.setProperty('--primary', config.primary_color || defaultConfig.primary_color);
+  r.style.setProperty('--secondary', config.secondary_color || defaultConfig.secondary_color);
+}
+
+applyColors(defaultConfig);
+
+// Element SDK
+if (window.elementSdk && typeof window.elementSdk.init === 'function') {
+  window.elementSdk.init({
+    defaultConfig,
+    onConfigChange: async (config) => {
+      applyColors(config);
+      const font = config.font_family || defaultConfig.font_family;
+      const size = config.font_size || defaultConfig.font_size;
+      document.body.style.fontFamily = `${font}, sans-serif`;
+      document.body.style.fontSize = `${size}px`;
+      document.getElementById('main-title').textContent = config.app_title || defaultConfig.app_title;
+      document.getElementById('org-name').textContent = config.organization_name || defaultConfig.organization_name;
+    },
+    mapToCapabilities: (config) => ({
+      recolorables: [
+        { get: () => config.background_color || defaultConfig.background_color, set: v => { config.background_color = v; window.elementSdk.setConfig({ background_color: v }); } },
+        { get: () => config.surface_color || defaultConfig.surface_color, set: v => { config.surface_color = v; window.elementSdk.setConfig({ surface_color: v }); } },
+        { get: () => config.text_color || defaultConfig.text_color, set: v => { config.text_color = v; window.elementSdk.setConfig({ text_color: v }); } },
+        { get: () => config.primary_color || defaultConfig.primary_color, set: v => { config.primary_color = v; window.elementSdk.setConfig({ primary_color: v }); } },
+        { get: () => config.secondary_color || defaultConfig.secondary_color, set: v => { config.secondary_color = v; window.elementSdk.setConfig({ secondary_color: v }); } },
+      ],
+      borderables: [],
+      fontEditable: { get: () => config.font_family || defaultConfig.font_family, set: v => { config.font_family = v; window.elementSdk.setConfig({ font_family: v }); } },
+      fontSizeable: { get: () => config.font_size || defaultConfig.font_size, set: v => { config.font_size = v; window.elementSdk.setConfig({ font_size: v }); } },
+    }),
+    mapToEditPanelValues: (config) => new Map([
+      ['app_title', config.app_title || defaultConfig.app_title],
+      ['organization_name', config.organization_name || defaultConfig.organization_name],
+    ])
+  });
+} else {
+  console.warn('elementSdk no disponible, usando interfaz local');
+}
+
+// Areas
+function loadAreas() {
+  const stored = localStorage.getItem('exp_areas');
+  if (stored) areas = JSON.parse(stored);
+  refreshAreaSelects();
+}
+
+function saveAreas() {
+  localStorage.setItem('exp_areas', JSON.stringify(areas));
+  refreshAreaSelects();
+}
+
+function saveDoctors() {
+  localStorage.setItem('exp_doctors', JSON.stringify(doctors));
+  refreshDoctorSelects();
+}
+
+function loadDoctors() {
+  const stored = localStorage.getItem('exp_doctors');
+  if (stored) doctors = JSON.parse(stored);
+  refreshDoctorSelects();
+}
+
+function refreshDoctorSelects() {
+  const selSendDoctor = document.getElementById('send-doctor');
+  if (selSendDoctor) {
+    selSendDoctor.innerHTML = '<option value="">Doctor...</option>' + doctors.map(d => `<option value="${d}">${d}</option>`).join('');
+  }
+}
+
+function promptAddDoctor() {
+  const name = window.prompt('Nombre del nuevo doctor:');
+  if (!name) return;
+  const trimmed = name.trim();
+  if (!trimmed) { showToast('Nombre de doctor inválido', 'warn'); return; }
+  if (doctors.includes(trimmed)) { showToast('Ese doctor ya existe', 'warn'); return; }
+  doctors.push(trimmed);
+  saveDoctors();
+  showToast(`Doctor "${trimmed}" agregado`, 'success');
+}
+
+function addDoctor() {
+  const input = document.getElementById('new-doctor-input');
+  const name = input.value.trim();
+  if (!name) { showToast('Nombre de doctor inválido', 'warn'); return; }
+  if (doctors.includes(name)) { showToast('Ese doctor ya existe', 'warn'); return; }
+  doctors.push(name);
+  saveDoctors();
+  renderDoctorsList();
+  input.value = '';
+  showToast(`Doctor "${name}" agregado`, 'success');
+}
+
+function removeDoctor(index) {
+  const name = doctors[index];
+  doctors.splice(index, 1);
+  saveDoctors();
+  renderDoctorsList();
+  showToast(`Doctor "${name}" eliminado`, 'success');
+}
+
+function openReportModal() {
+  document.getElementById('modal-report').classList.remove('hidden');
+}
+
+function closeReportModal() {
+  document.getElementById('modal-report').classList.add('hidden');
+}
+
+function executeReport() {
+  const groupBy = document.querySelector('input[name="report-group"]:checked').value;
+  const dateFrom = document.getElementById('report-date-from').value;
+  const dateTo = document.getElementById('report-date-to').value;
+  closeReportModal();
+  generateReport(groupBy, dateFrom, dateTo);
+}
+
+function generateReport(groupBy = 'doctor', dateFrom = '', dateTo = '') {
+  const filtered = getFilteredRecords();
+  
+  // Filtrar por fecha si se proporcionan
+  let recordsToReport = filtered;
+  if (dateFrom || dateTo) {
+    recordsToReport = filtered.filter(r => {
+      const rDate = new Date(r.fecha).toISOString().split('T')[0];
+      if (dateFrom && rDate < dateFrom) return false;
+      if (dateTo && rDate > dateTo) return false;
+      return true;
+    });
+  }
+  
+  if (recordsToReport.length === 0) {
+    showToast('No hay registros para reportar', 'warn');
+    return;
+  }
+
+  let reportHtml = `
+    <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Reporte de Expedientes</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+          .header { background: #0d6e6e; color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+          .header h1 { margin: 0; font-size: 24px; }
+          .header p { margin: 5px 0 0 0; opacity: 0.9; }
+          .group { margin-bottom: 30px; page-break-inside: avoid; }
+          .group-title { background: #0d6e6e; color: white; padding: 10px 15px; border-radius: 4px; font-weight: bold; margin-bottom: 10px; }
+          table { width: 100%; border-collapse: collapse; background: white; border-radius: 4px; overflow: hidden; }
+          th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+          th { background-color: #f0f0f0; font-weight: 600; }
+          tr:nth-child(even) { background-color: #fafafa; }
+          .footer { text-align: right; margin-top: 20px; padding-top: 20px; border-top: 1px solid #ddd; color: #666; font-size: 12px; }
+          @media print { body { background: white; } .header { page-break-after: avoid; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>Reporte de Expedientes</h1>
+          <p>Generado: ${new Date().toLocaleString('es')}`;
+          if (dateFrom) reportHtml += ` | Desde: ${dateFrom}`;
+          if (dateTo) reportHtml += ` | Hasta: ${dateTo}`;
+          reportHtml += `</p>
+        </div>
+  `;
+
+  if (groupBy === 'doctor') {
+    // Agrupar por doctor
+    const grouped = {};
+    recordsToReport.forEach(r => {
+      const doc = r.doctor || 'Sin asignar';
+      if (!grouped[doc]) grouped[doc] = [];
+      grouped[doc].push(r);
+    });
+
+    Object.keys(grouped).sort().forEach(doctor => {
+      reportHtml += `<div class="group"><div class="group-title">👨‍⚕️ Dr(a). ${doctor}</div><table><tr><th>Paciente</th><th>Cédula</th><th>Sala</th><th>Área</th><th>Estado</th><th>Fecha</th></tr>`;
+      grouped[doctor].forEach(r => {
+        const date = new Date(r.fecha).toLocaleDateString('es');
+        reportHtml += `<tr><td>${r.nombre}</td><td>${r.cedula}</td><td>${r.sala || 'N/A'}</td><td>${r.area_destino || 'N/A'}</td><td>${r.estado}</td><td>${date}</td></tr>`;
+      });
+      reportHtml += `</table></div>`;
+    });
+  } else if (groupBy === 'sala') {
+    // Agrupar por sala
+    const grouped = {};
+    recordsToReport.forEach(r => {
+      const sala = r.sala || 'Sin asignar';
+      if (!grouped[sala]) grouped[sala] = [];
+      grouped[sala].push(r);
+    });
+
+    Object.keys(grouped).sort().forEach(sala => {
+      reportHtml += `<div class="group"><div class="group-title">🏥 ${sala}</div><table><tr><th>Paciente</th><th>Cédula</th><th>Doctor</th><th>Área</th><th>Estado</th><th>Fecha</th></tr>`;
+      grouped[sala].forEach(r => {
+        const date = new Date(r.fecha).toLocaleDateString('es');
+        reportHtml += `<tr><td>${r.nombre}</td><td>${r.cedula}</td><td>${r.doctor || 'N/A'}</td><td>${r.area_destino || 'N/A'}</td><td>${r.estado}</td><td>${date}</td></tr>`;
+      });
+      reportHtml += `</table></div>`;
+    });
+  } else {
+    // Reporte simple (plano)
+    reportHtml += `<div class="group"><table><tr><th>Paciente</th><th>Cédula</th><th>Doctor</th><th>Sala</th><th>Área</th><th>Estado</th><th>Fecha</th></tr>`;
+    recordsToReport.forEach(r => {
+      const date = new Date(r.fecha).toLocaleDateString('es');
+      reportHtml += `<tr><td>${r.nombre}</td><td>${r.cedula}</td><td>${r.doctor || 'N/A'}</td><td>${r.sala || 'N/A'}</td><td>${r.area_destino || 'N/A'}</td><td>${r.estado}</td><td>${date}</td></tr>`;
+    });
+    reportHtml += `</table></div>`;
+  }
+
+  reportHtml += `
+        <div class="footer">Total registros: ${recordsToReport.length}</div>
+      </body>
+    </html>
+  `;
+
+  const win = window.open('', 'Reporte', 'width=1000,height=700');
+  win.document.write(reportHtml);
+  win.document.close();
+  setTimeout(() => win.print(), 250);
+}
+
+function refreshAreaSelects() {
+  const selOrigen = document.getElementById('inp-area-origen');
+  const selDestino = document.getElementById('inp-area-destino');
+  const selSendDestino = document.getElementById('send-area-destino');
+  const filterArea = document.getElementById('filter-area');
+  
+  if (selOrigen) selOrigen.innerHTML = areas.map(a => `<option value="${a}">${a}</option>`).join('');
+  if (selDestino) selDestino.innerHTML = areas.map(a => `<option value="${a}">${a}</option>`).join('');
+  if (selSendDestino) selSendDestino.innerHTML = areas.map(a => `<option value="${a}">${a}</option>`).join('');
+  if (filterArea) filterArea.innerHTML = '<option value="">Todas las áreas</option>' + areas.map(a => `<option value="${a}">${a}</option>`).join('');
+}
+
+function promptAddSendArea() {
+  const name = window.prompt('Nombre de la nueva área de envío:');
+  if (!name) return;
+  const trimmed = name.trim();
+  if (!trimmed) { showToast('Nombre de área inválido', 'warn'); return; }
+  if (areas.includes(trimmed)) { showToast('Esa área ya existe', 'warn'); return; }
+  areas.push(trimmed);
+  saveAreas();
+  refreshAreaSelects();
+  showToast(`Área "${trimmed}" agregada`, 'success');
+}
+
+function openConfigManager() {
+  document.getElementById('modal-config').classList.remove('hidden');
+  renderAreasList();
+  renderDoctorsList();
+}
+
+function closeConfigManager() {
+  document.getElementById('modal-config').classList.add('hidden');
+}
+
+function switchConfigTab(tab) {
+  const areasPanel = document.getElementById('cfg-panel-areas');
+  const doctorsPanel = document.getElementById('cfg-panel-doctors');
+  const areasTab = document.getElementById('cfg-tab-areas');
+  const doctorsTab = document.getElementById('cfg-tab-doctors');
+  
+  if (tab === 'areas') {
+    areasPanel.classList.remove('hidden');
+    doctorsPanel.classList.add('hidden');
+    areasTab.style.borderColor = 'var(--primary)';
+    areasTab.style.color = 'var(--primary)';
+    areasTab.style.opacity = '1';
+    doctorsTab.style.borderColor = 'transparent';
+    doctorsTab.style.color = 'inherit';
+    doctorsTab.style.opacity = '0.5';
+  } else {
+    areasPanel.classList.add('hidden');
+    doctorsPanel.classList.remove('hidden');
+    areasTab.style.borderColor = 'transparent';
+    areasTab.style.color = 'inherit';
+    areasTab.style.opacity = '0.5';
+    doctorsTab.style.borderColor = 'var(--primary)';
+    doctorsTab.style.color = 'var(--primary)';
+    doctorsTab.style.opacity = '1';
+  }
+}
+
+function renderAreasList() {
+  const c = document.getElementById('areas-list');
+  c.innerHTML = areas.map((a, i) => `
+    <div class="flex items-center justify-between p-3 rounded-lg border" style="border-color: rgba(0,0,0,0.08); background: var(--bg);">
+      <span class="text-sm font-medium">${a}</span>
+      <button onclick="removeArea(${i})" class="p-1 rounded hover:bg-red-50 text-red-500 transition"><i data-lucide="trash-2" style="width:16px;height:16px;"></i></button>
+    </div>
+  `).join('');
+  lucide.createIcons();
+}
+
+function renderDoctorsList() {
+  const c = document.getElementById('doctors-list');
+  c.innerHTML = doctors.map((d, i) => `
+    <div class="flex items-center justify-between p-3 rounded-lg border" style="border-color: rgba(0,0,0,0.08); background: var(--bg);">
+      <span class="text-sm font-medium">👨‍⚕️ ${d}</span>
+      <button onclick="removeDoctor(${i})" class="p-1 rounded hover:bg-red-50 text-red-500 transition"><i data-lucide="trash-2" style="width:16px;height:16px;"></i></button>
+    </div>
+  `).join('');
+  lucide.createIcons();
+}
+
+function addArea() {
+  const inp = document.getElementById('new-area-input');
+  const v = inp.value.trim();
+  if (!v) return;
+  if (areas.includes(v)) { showToast('Esa área ya existe', 'warn'); return; }
+  areas.push(v);
+  saveAreas();
+  renderAreasList();
+  inp.value = '';
+  showToast('Área agregada');
+}
+
+function removeArea(i) {
+  areas.splice(i, 1);
+  saveAreas();
+  renderAreasList();
+}
+
+// Submit nuevo expediente
+async function submitExpediente() {
+  const nombre = document.getElementById('inp-nombre').value.trim();
+  const cedula = document.getElementById('inp-cedula').value.trim();
+  const desc = document.getElementById('inp-desc').value.trim();
+
+  if (!nombre || !cedula) { showToast('Completa nombre y cédula', 'warn'); return; }
+  if (allRecords.length >= 999) { showToast('Límite de 999 registros alcanzado', 'warn'); return; }
+
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true; btn.textContent = 'Registrando...';
+
+  const barcode = generateBarcodeNumber(cedula);
+  const result = await window.dataSdk.create({
+    nombre,
+    cedula,
+    area_origen: 'Admisión',
+    area_destino: 'Pendiente',
+    descripcion: desc,
+    fecha: new Date().toISOString(),
+    estado: 'en_transito',
+    barcode_number: barcode,
+    historial_movimientos: ''
+  });
+
+  btn.disabled = false; btn.textContent = 'Registrar Expediente';
+  if (result.isOk) {
+    showToast('✓ Expediente registrado correctamente');
+    document.getElementById('inp-nombre').value = '';
+    document.getElementById('inp-cedula').value = '';
+    document.getElementById('inp-desc').value = '';
+  } else {
+    showToast('Error al registrar', 'error');
+  }
+}
+
+// Records rendering
+function renderRecords() {
+  const filtered = getFilteredRecords();
+  const container = document.getElementById('records-list');
+  const empty = document.getElementById('empty-state');
+
+  if (filtered.length === 0) {
+    container.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  const existingMap = new Map([...container.children].map(el => [el.dataset.id, el]));
+  const newIds = new Set(filtered.map(r => r.__backendId));
+
+  existingMap.forEach((el, id) => { if (!newIds.has(id)) el.remove(); });
+
+  filtered.forEach((rec) => {
+    const existing = existingMap.get(rec.__backendId);
+    if (existing) {
+      updateRecordCard(existing, rec);
+    } else {
+      const card = createRecordCard(rec);
+      container.appendChild(card);
+    }
+  });
+}
+
+function createRecordCard(rec) {
+  const div = document.createElement('div');
+  div.dataset.id = rec.__backendId;
+  div.className = 'card-hover rounded-xl p-4 border fade-in';
+  div.style.cssText = 'border-color: rgba(0,0,0,0.08); background: var(--surface);';
+  updateRecordCard(div, rec);
+  return div;
+}
+
+function updateRecordCard(el, rec) {
+  const date = new Date(rec.fecha);
+  const dateStr = date.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const statusClass = rec.estado === 'recibido' ? 'status-recibido' : 'status-en-transito';
+  const statusLabel = rec.estado === 'recibido' ? '✓ Recibido' : '↔ En tránsito';
+
+  el.innerHTML = `
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-semibold">${rec.nombre}</span>
+          <span class="status-badge ${statusClass}">${statusLabel}</span>
+        </div>
+        <p class="text-xs mt-1 opacity-60">Cédula: ${rec.cedula}</p>
+        <p class="text-xs mt-1 opacity-70">Doctor: ${rec.doctor || 'N/A'} • Sala: ${rec.sala || 'N/A'}</p>
+        <p class="text-xs mt-1 opacity-60">${dateStr}</p>
+        ${rec.descripcion ? `<p class="text-sm mt-1 opacity-70">${rec.descripcion}</p>` : ''}
+        <p class="text-xs mt-1 font-mono opacity-50">Código: ${rec.barcode_number}</p>
+      </div>
+      <div class="flex gap-2 shrink-0">
+        <button onclick="viewBarcode('${rec.__backendId}')" class="p-2 rounded-lg hover:bg-black/5 transition" title="Ver código"><i data-lucide="scan-line" style="width:16px;height:16px;"></i></button>
+        <button onclick="openDeleteModal('${rec.__backendId}')" class="p-2 rounded-lg hover:bg-red-50 text-red-500 transition" title="Eliminar"><i data-lucide="trash-2" style="width:16px;height:16px;"></i></button>
+      </div>
+    </div>
+  `;
+  lucide.createIcons();
+}
+
+function getFilteredRecords() {
+  const search = document.getElementById('search-input').value.toLowerCase();
+  const area = document.getElementById('filter-area').value;
+  const estado = document.getElementById('filter-estado').value;
+  return allRecords.filter(r => {
+    if (search && !(
+      r.nombre.toLowerCase().includes(search) ||
+      r.cedula.toLowerCase().includes(search) ||
+      (r.doctor || '').toLowerCase().includes(search) ||
+      (r.sala || '').toLowerCase().includes(search)
+    )) return false;
+    if (area && r.area_destino !== area) return false;
+    if (estado && r.estado !== estado) return false;
+    return true;
+  }).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+}
+
+function filterRecords() { renderRecords(); }
+
+// Delete
+function openDeleteModal(id) {
+  deleteTarget = id;
+  document.getElementById('modal-delete').classList.remove('hidden');
+}
+
+function closeDeleteModal() {
+  deleteTarget = null;
+  document.getElementById('modal-delete').classList.add('hidden');
+}
+
+async function confirmDelete() {
+  if (!deleteTarget) return;
+  const rec = allRecords.find(r => r.__backendId === deleteTarget);
+  if (!rec) { closeDeleteModal(); return; }
+  const btn = document.getElementById('btn-confirm-delete');
+  btn.disabled = true; btn.textContent = 'Eliminando...';
+  const result = await window.dataSdk.delete(rec);
+  btn.disabled = false; btn.textContent = 'Eliminar';
+  closeDeleteModal();
+  if (result.isOk) showToast('Expediente eliminado');
+  else showToast('Error al eliminar', 'error');
+}
+
+// Barcode generation
+function generateBarcodeNumber(cedula) {
+  const clean = cedula.replace(/\D/g, '');
+  const ts = Date.now().toString().slice(-6);
+  return clean.padStart(8, '0').slice(0, 8) + ts;
+}
+
+function drawBarcode(container, number) {
+  const binary = numberToBars(number);
+  let html = '<div style="display:inline-flex;align-items:center;gap:0;">';
+  for (let i = 0; i < binary.length; i++) {
+    const isBar = binary[i] === '1';
+    const w = isBar ? 2 : 1;
+    const color = isBar ? '#000' : '#fff';
+    html += `<div style="width:${w}px;height:55px;background:${color};"></div>`;
+  }
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+function numberToBars(num) {
+  const str = String(num);
+  let result = '11010010000';
+  const patterns = {
+    '0':'11011001100','1':'11001101100','2':'11001100110','3':'10010011000',
+    '4':'10010001100','5':'10001001100','6':'10011001000','7':'10011000100',
+    '8':'10001100100','9':'11001001000'
+  };
+  for (const ch of str) result += patterns[ch] || patterns['0'];
+  result += '1100011101011';
+  return result;
+}
+
+function generateBarcode() {
+  const cedula = document.getElementById('bc-cedula').value.trim();
+  if (!cedula) { showToast('Ingresa una cédula', 'warn'); return; }
+
+  const rec = allRecords.find(r => r.cedula === cedula);
+  const number = rec ? rec.barcode_number : generateBarcodeNumber(cedula);
+  const name = rec ? rec.nombre : 'No registrado';
+
+  drawBarcode(document.getElementById('barcode-svg'), number);
+  document.getElementById('bc-number').textContent = number;
+  document.getElementById('bc-name').textContent = name;
+  document.getElementById('bc-ced-display').textContent = 'Cédula: ' + cedula;
+  document.getElementById('barcode-result').classList.remove('hidden');
+}
+
+function viewBarcode(id) {
+  const rec = allRecords.find(r => r.__backendId === id);
+  if (!rec) return;
+  document.getElementById('bc-cedula').value = rec.cedula;
+  switchTab('barcode');
+  generateBarcode();
+}
+
+function printBarcode() {
+  window.print();
+}
+
+// Tabs
+function switchTab(tab) {
+  ['nuevo', 'lector', 'recibir', 'registro', 'barcode'].forEach(t => {
+    const panel = document.getElementById('panel-' + t);
+    const tabBtn = document.getElementById('tab-' + t);
+    if (t === tab) {
+      panel.classList.remove('hidden');
+      tabBtn.classList.add('tab-active');
+      tabBtn.style.borderColor = 'var(--primary)';
+      tabBtn.style.color = 'var(--primary)';
+      tabBtn.style.opacity = '1';
+    } else {
+      panel.classList.add('hidden');
+      tabBtn.classList.remove('tab-active');
+      tabBtn.style.borderColor = 'transparent';
+      tabBtn.style.color = 'inherit';
+      tabBtn.style.opacity = '0.6';
+    }
+  });
+  if (tab === 'registro') renderRecords();
+  if (tab === 'lector') {
+    currentScanRecord = null;
+    document.getElementById('send-info').classList.add('hidden');
+    document.getElementById('barcode-input-send').value = '';
+    document.getElementById('barcode-input-send').focus();
+    renderSendHistory();
+  }
+  if (tab === 'recibir') {
+    currentReceiveRecord = null;
+    document.getElementById('receive-info').classList.add('hidden');
+    document.getElementById('barcode-input-receive').value = '';
+    document.getElementById('barcode-input-receive').focus();
+    renderReceiveHistory();
+  }
+}
+
+// Toast
+function showToast(msg, type = 'success') {
+  const colors = { success: 'background:#0d6e6e;color:#fff;', warn: 'background:#f59e0b;color:#fff;', error: 'background:#ef4444;color:#fff;' };
+  const t = document.createElement('div');
+  t.className = 'toast-msg';
+  t.style.cssText = colors[type];
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+// ENVIAR EXPEDIENTES
+document.addEventListener('DOMContentLoaded', () => {
+  const barcodeInputSend = document.getElementById('barcode-input-send');
+  const barcodeInputReceive = document.getElementById('barcode-input-receive');
+  
+  if (barcodeInputSend) {
+    barcodeInputSend.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        processSendScan();
+      }
+    });
+  }
+  
+  if (barcodeInputReceive) {
+    barcodeInputReceive.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        processReceiveScan();
+      }
+    });
+  }
+});
+
+async function processSendScan() {
+  const input = document.getElementById('barcode-input-send');
+  const code = input.value.trim();
+  
+  if (!code) return;
+  
+  // Buscar por código de barras O por cédula (identidad)
+  let record = allRecords.find(r => r.barcode_number === code);
+  if (!record) {
+    record = allRecords.find(r => r.cedula === code);
+  }
+
+  if (!record) {
+    await ensureArchivoRecordFromCitas(code);
+    record = allRecords.find(r => r.barcode_number === code) || allRecords.find(r => r.cedula === code);
+  }
+  
+  if (!record) {
+    showToast('Código o cédula no encontrado', 'warn');
+    input.value = '';
+    return;
+  }
+  
+  currentScanRecord = record;
+  const origen = record.area_origen || 'Admisión';
+  const destino = areas.includes(record.area_destino) ? record.area_destino : (areas[0] || 'Admisión');
+  const doctor = record.doctor || 'Doctor no asignado';
+  const sala = record.sala || 'Sala de Citas';
+  document.getElementById('send-nombre').textContent = record.nombre;
+  document.getElementById('send-cedula').textContent = '📋 Cédula: ' + record.cedula;
+  document.getElementById('send-doctor').textContent = '👨‍⚕️ Doctor: ' + doctor;
+  document.getElementById('send-sala').textContent = '🏥 Sala: ' + sala;
+  document.getElementById('send-origen').textContent = '📤 De: ' + origen;
+  document.getElementById('send-info').classList.remove('hidden');
+  const sendSelect = document.getElementById('send-area-destino');
+  if (sendSelect) sendSelect.value = destino;
+  
+  showToast(`✓ ${record.nombre} encontrado`, 'success');
+  input.value = '';
+}
+
+async function confirmSend() {
+  if (!currentScanRecord) {
+    showToast('Escanea un código primero', 'warn');
+    return;
+  }
+  
+  let destino = document.getElementById('send-area-destino').value;
+  if (!destino) {
+    destino = areas[0] || 'Admisión';
+  }
+  
+  const btn = document.getElementById('btn-send');
+  btn.disabled = true;
+  btn.textContent = 'Enviando...';
+  
+  const timestamp = new Date().toLocaleTimeString('es');
+  const historialMsg = `[ENVÍO] ${currentScanRecord.area_origen} → ${destino} a las ${timestamp}\n`;
+  
+  const selectedDoctor = document.getElementById('send-doctor').value || currentScanRecord.doctor;
+  
+  const updated = {
+    ...currentScanRecord,
+    doctor: selectedDoctor,
+    estado: 'en_transito',
+    area_destino: destino,
+    historial_movimientos: (currentScanRecord.historial_movimientos || '') + historialMsg
+  };
+  
+  const result = await window.dataSdk.update(updated);
+  
+  btn.disabled = false;
+  btn.textContent = '📤 Enviar';
+  
+  if (result.isOk) {
+    const timestamp2 = new Date().toLocaleTimeString('es');
+    sendHistory.unshift({
+      nombre: currentScanRecord.nombre,
+      cedula: currentScanRecord.cedula,
+      desde: currentScanRecord.area_origen,
+      hacia: destino,
+      timestamp: timestamp2
+    });
+    if (sendHistory.length > 15) sendHistory.pop();
+    
+    showToast(`📤 ¡Enviado a ${destino}!`, 'success');
+    currentScanRecord = null;
+    document.getElementById('send-info').classList.add('hidden');
+    document.getElementById('barcode-input-send').value = '';
+    document.getElementById('barcode-input-send').focus();
+    renderSendHistory();
+  } else {
+    showToast('Error al enviar', 'error');
+  }
+}
+
+function renderSendHistory() {
+  const container = document.getElementById('scan-history-send');
+  
+  if (sendHistory.length === 0) {
+    container.innerHTML = '<p class="text-center text-sm opacity-50 py-8">Sin envíos registrados</p>';
+    return;
+  }
+  
+  container.innerHTML = '<h3 class="text-sm font-bold mb-2">Últimos envíos:</h3><div class="space-y-2">' + sendHistory.map((send) => {
+    return `
+      <div class="p-3 rounded-lg border bg-orange-50" style="border-color: rgba(0,0,0,0.08);">
+        <div class="flex justify-between items-start gap-2">
+          <div class="flex-1 min-w-0">
+            <p class="font-semibold text-sm">${send.nombre}</p>
+            <p class="text-xs opacity-70">Cédula: ${send.cedula}</p>
+            <p class="text-xs mt-1">📤 ${send.desde} → ${send.hacia}</p>
+          </div>
+          <p class="text-xs opacity-60 shrink-0">${send.timestamp}</p>
+        </div>
+      </div>
+    `;
+  }).join('') + '</div>';
+}
+
+// RECIBIR EXPEDIENTES
+async function processReceiveScan() {
+  const input = document.getElementById('barcode-input-receive');
+  const code = input.value.trim();
+  
+  if (!code) return;
+  
+  // Buscar por código de barras O por cédula (identidad)
+  let record = allRecords.find(r => r.barcode_number === code);
+  if (!record) {
+    record = allRecords.find(r => r.cedula === code);
+  }
+
+  if (!record) {
+    await ensureArchivoRecordFromCitas(code);
+    record = allRecords.find(r => r.barcode_number === code) || allRecords.find(r => r.cedula === code);
+  }
+  
+  if (!record) {
+    showToast('Código o cédula no encontrado', 'warn');
+    input.value = '';
+    return;
+  }
+  
+  currentReceiveRecord = record;
+  const destino = record.area_destino || 'Admisión';
+  document.getElementById('receive-nombre').textContent = record.nombre;
+  document.getElementById('receive-cedula').textContent = '📋 Cédula: ' + record.cedula;
+  document.getElementById('receive-destino').textContent = '📥 Para: ' + destino;
+  document.getElementById('receive-info').classList.remove('hidden');
+  
+  showToast(`✓ ${record.nombre} escaneado`, 'success');
+  input.value = '';
+}
+
+async function confirmReceive() {
+  if (!currentReceiveRecord) {
+    showToast('Escanea un código primero', 'warn');
+    return;
+  }
+  
+  const btn = document.getElementById('btn-receive');
+  btn.disabled = true;
+  btn.textContent = 'Confirmando...';
+  
+  const timestamp = new Date().toLocaleTimeString('es');
+  const historialMsg = `[RECEPCIÓN en ${currentReceiveRecord.area_destino}] A las ${timestamp}\n`;
+  
+  const updated = {
+    ...currentReceiveRecord,
+    estado: 'recibido',
+    historial_movimientos: (currentReceiveRecord.historial_movimientos || '') + historialMsg
+  };
+  
+  const result = await window.dataSdk.update(updated);
+  
+  btn.disabled = false;
+  btn.textContent = '✓ Confirmar Recepción';
+  
+  if (result.isOk) {
+    const timestamp2 = new Date().toLocaleTimeString('es');
+    receiveHistory.unshift({
+      nombre: currentReceiveRecord.nombre,
+      cedula: currentReceiveRecord.cedula,
+      area: currentReceiveRecord.area_destino,
+      timestamp: timestamp2
+    });
+    if (receiveHistory.length > 15) receiveHistory.pop();
+    
+    showToast(`📥 ¡Recibido en ${currentReceiveRecord.area_destino}!`, 'success');
+    currentReceiveRecord = null;
+    document.getElementById('receive-info').classList.add('hidden');
+    document.getElementById('barcode-input-receive').value = '';
+    document.getElementById('barcode-input-receive').focus();
+    renderReceiveHistory();
+  } else {
+    showToast('Error al recibir', 'error');
+  }
+}
+
+function renderReceiveHistory() {
+  const container = document.getElementById('scan-history-receive');
+  
+  if (receiveHistory.length === 0) {
+    container.innerHTML = '<p class="text-center text-sm opacity-50 py-8">Sin recepciones registradas</p>';
+    return;
+  }
+  
+  container.innerHTML = '<h3 class="text-sm font-bold mb-2">Últimas recepciones:</h3><div class="space-y-2">' + receiveHistory.map((receive) => {
+    return `
+      <div class="p-3 rounded-lg border bg-emerald-50" style="border-color: rgba(0,0,0,0.08);">
+        <div class="flex justify-between items-start gap-2">
+          <div class="flex-1 min-w-0">
+            <p class="font-semibold text-sm">${receive.nombre}</p>
+            <p class="text-xs opacity-70">Cédula: ${receive.cedula}</p>
+            <p class="text-xs mt-1">📥 Recibido en ${receive.area}</p>
+          </div>
+          <p class="text-xs opacity-60 shrink-0">${receive.timestamp}</p>
+        </div>
+      </div>
+    `;
+  }).join('') + '</div>';
+}
+
+// Init
+loadAreas();
+loadDoctors();
+lucide.createIcons();
+initApp();
+
+window.addEventListener('storage', async (event) => {
+  if (event.key === CITAS_BACKUP_KEY) {
+    await importCitasRecords();
+  }
+});
+
+// Crear expedientes de muestra con los usuarios
+async function loadSampleRecords() {
+  // Solo cargar si la base de datos está vacía
+  if (allRecords.length > 0) return;
+  
+  const sampleRecords = [
+    { nombre: 'María González', cedula: '001-0123456-7', area_origen: 'Admisión', area_destino: 'Ginecología' },
+    { nombre: 'Juan Rodríguez', cedula: '002-0234567-8', area_origen: 'Admisión', area_destino: 'Cirugía' },
+    { nombre: 'Ana Martínez', cedula: '003-0345678-9', area_origen: 'Admisión', area_destino: 'Emergencia' },
+    { nombre: 'Carlos López', cedula: '004-0456789-0', area_origen: 'Admisión', area_destino: 'Cardiología' },
+  ];
+  
+  for (const sample of sampleRecords) {
+    const barcode = generateBarcodeNumber(sample.cedula);
+    await window.dataSdk.create({
+      nombre: sample.nombre,
+      cedula: sample.cedula,
+      area_origen: sample.area_origen,
+      area_destino: sample.area_destino,
+      descripcion: 'Expediente de muestra',
+      fecha: new Date().toISOString(),
+      estado: 'en_transito',
+      barcode_number: barcode,
+      historial_movimientos: ''
+    });
+  }
+}
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9fff7715aa15f4d7',t:'MTc3OTQ5MTEyMQ=='};var a=document.createElement('script');a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
